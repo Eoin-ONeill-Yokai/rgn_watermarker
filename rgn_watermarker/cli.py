@@ -1,7 +1,7 @@
 """
 MIT License
 
-Copyright (c) 2025 Eoin O'Neill <eoinoneill1991@gmail.com>
+Copyright (c) 2025-2026 Eoin O'Neill <eoinoneill1991@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -103,7 +103,7 @@ def fetch_input_image(p_env):
 
 
 
-if __name__ == "__main__":
+def app():
     parser = argparse.ArgumentParser()
     
     input_args = parser.add_mutually_exclusive_group(required=True)

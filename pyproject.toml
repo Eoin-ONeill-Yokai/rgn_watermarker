@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rgn_watermarker"
+version = "0.0.1"
+description = "CLI to quickly add watermarks and stamps to an image."
+readme="README.md"
+requires-python=">3.8"
+dependencies = [
+    "pillow",
+    "cairosvg",
+    "pyyaml"
+]
+authors = [
+    {name = "Eoin O'Neill", email = "eoinoneill1991@gmail.com" }
+]
+
+[project.scripts]
+rgn_watermarker = "rgn_watermarker.cli:app"
+
+[tool]
