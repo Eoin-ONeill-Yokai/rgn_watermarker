@@ -24,9 +24,9 @@ SOFTWARE.
 
 from cairosvg import svg2png
 from enum import Enum
-from io import BytesIO
+from io import BytesIO, StringIO
 from PIL import Image
-import argparse, os
+import argparse, os, sys, hashlib, random, yaml, tempfile
 
 
 class OverlayCorner(Enum):
@@ -66,43 +66,84 @@ def get_image_from_svg(f):
 
 
 def composite_watermark(f_base, f_overlay, f_position):
-    if not os.path.exists(f_base):
-        raise ValueError(f"No file {f_base} exists..")
-    if not os.path.exists(f_overlay):
-        raise ValueError(f"No file {f_overlay} exists..")
-
-    base_image = Image.open(f_base)
-    if check_svg(f_overlay):
-        overlay_image = get_image_from_svg(f_overlay)
-    else:
-        overlay_image = Image.open(f_overlay)
-    
     offset = (0,0)
     match f_position:
         case OverlayCorner.UPRIGHT:
-            offset = (base_image.size[0] - overlay_image.size[0], 0)
+            offset = (f_base.size[0] - f_overlay.size[0], 0)
         case OverlayCorner.DOWNLEFT:
-            offset = (0, base_image.size[1] - overlay_image.size[1])
+            offset = (0, f_base.size[1] - f_overlay.size[1])
         case OverlayCorner.DOWNRIGHT:
-            offset = (base_image.size[0] - overlay_image.size[0], base_image.size[1] - overlay_image.size[1])
+            offset = (f_base.size[0] - f_overlay.size[0], f_base.size[1] - f_overlay.size[1])
+        case _:
+            pass # For upleft, we don't need to modify the coordinates at all.
 
 
-    base_image.paste(overlay_image, offset, overlay_image)
-    return base_image
+    f_base.paste(f_overlay, offset, f_overlay)
+    return f_base
+
+def open_image_path(p_path):
+    if not os.path.exists(p_path):
+        raise ValueError(f"No file {p_path} exists..")
+    
+    if check_svg(p_path):
+        image = get_image_from_svg(p_path)
+    else:
+        image = Image.open(p_path)
+    
+    return image
+
+def fetch_input_image(p_env):
+    if p_env.use_stdin:
+        stdin_data = yaml.load(sys.stdin, Loader=yaml.Loader)
+        image_intermediate = Image.open(stdin_data['baselayer'])
+        os.remove(stdin_data['baselayer'])
+        return image_intermediate
+    else:
+        return open_image_path(p_env.baselayer_file)
+
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("-i", "--input", dest="baselayer", required=True, type=validate_file, help="Base layer file..", metavar="FILE")
-    parser.add_argument("-w", "--watermark", dest="overlaylayer", required=True, type=validate_file, help="Watermark layer file..", metavar="FILE")
+    
+    input_args = parser.add_mutually_exclusive_group(required=True)
+    input_args.add_argument("-i", "--input", dest="baselayer_file", type=validate_file, help="Base layer file..", metavar="FILE")
+    input_args.add_argument('--stdin', dest="use_stdin", action="store_true")
+
+    parser.add_argument("-w", "--watermark", dest="overlaylayer_file", required=True, type=validate_file, help="Watermark layer file..", metavar="FILE")
     parser.add_argument("-p", "--position", dest="position", type=OverlayCorner, default=OverlayCorner.DOWNLEFT, required=False, choices=list(OverlayCorner))
     parser.add_argument('--overwrite', action=argparse.BooleanOptionalAction)
-    parser.add_argument("output", type=str, help="Path to save the file..")
-    args = parser.parse_args()
-    resulting_image = composite_watermark(args.baselayer, args.overlaylayer, args.position)
 
-    if not os.path.exists(args.output) or args.overwrite:
-        resulting_image.save(args.output)
-    else:
-        raise ValueError(f"File {args.output} cannot be saved because it already exists. Try argument '--overwrite' if you meant to overwrite.")
+    output_args = parser.add_mutually_exclusive_group(required=True)
+    output_args.add_argument("-o", "--output", dest="output_file", type=str, help="Path to save the file..")
+    output_args.add_argument('--stdout', dest="use_stdout", action="store_true", help="Spit file binary out via stdout. Useful for chaining operations..")
+    output_args.add_argument('--preview', action=argparse.BooleanOptionalAction, help="Do not save, preview the file contents instead..")
 
+    env = parser.parse_args()
+    baselayer = fetch_input_image(env)
+    overlaylayer = open_image_path(env.overlaylayer_file)
+
+    if not baselayer or not overlaylayer:
+        raise ValueError("Invalid layers")
+    
+    resulting_image = composite_watermark(baselayer, overlaylayer, env.position)
+    
+    if env.preview:
+        resulting_image.show()
+    elif env.output_file:
+        if not os.path.exists(env.output) or env.overwrite:
+            resulting_image.save(env.output)
+        else:
+            raise ValueError(f"File {env.output} cannot be saved because it already exists. Try argument '--overwrite' if you meant to overwrite.")
+    elif env.use_stdout:
+        def generate_hashed_filename():
+            hash = random.getrandbits(128)
+            return format("tmp_%032x.png" % hash)
+        
+        temp_save = f"{tempfile.gettempdir()}/{generate_hashed_filename()}" 
+        resulting_image.save(temp_save)
+        data = {
+            'baselayer': temp_save
+        }
+
+        yaml.dump(data, sys.stdout)
