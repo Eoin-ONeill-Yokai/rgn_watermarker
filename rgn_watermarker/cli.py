@@ -131,10 +131,10 @@ def app():
     if env.preview:
         resulting_image.show()
     elif env.output_file:
-        if not os.path.exists(env.output) or env.overwrite:
-            resulting_image.save(env.output)
+        if not os.path.exists(env.output_file) or env.overwrite:
+            resulting_image.save(env.output_file)
         else:
-            raise ValueError(f"File {env.output} cannot be saved because it already exists. Try argument '--overwrite' if you meant to overwrite.")
+            raise ValueError(f"File {env.output_file} cannot be saved because it already exists. Try argument '--overwrite' if you meant to overwrite.")
     elif env.use_stdout:
         def generate_hashed_filename():
             hash = random.getrandbits(128)
